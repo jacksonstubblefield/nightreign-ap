@@ -159,6 +159,12 @@ class NightreignWorld(World):
                 f"({self.starting_boss}), but \"Everdark {self.starting_boss}\" isn't in "
                 "included_nightlords - there'd be no Everdark check for it to grant free access to."
             )
+        if (self.options.gate_boss_access and not self.starting_boss_everdark
+                and self.starting_boss not in self.options.included_nightlords.value):
+            raise OptionError(
+                f"{self.player_name}: starting_boss is {self.starting_boss}, but it isn't in "
+                "included_nightlords - you'd start with no boss unlocked."
+            )
         if self.starting_boss_everdark:
             self.freed_nightlords = set()
             self.freed_everdark_nightlords = set(
@@ -167,10 +173,20 @@ class NightreignWorld(World):
         else:
             self.freed_nightlords = set(starting_free_nightlords(self.starting_boss))
             self.freed_everdark_nightlords = set()
+        included_characters = self.options.included_characters.value
+        if self.options.starting_character.randomized:
+            candidates = [i for i, name in enumerate(CHARACTERS) if name in included_characters]
+            if candidates:
+                self.options.starting_character.value = self.random.choice(candidates)
         self.starting_character = CHARACTERS[self.options.starting_character.value]
+        if (self.options.gate_character_access
+                and self.starting_character not in included_characters):
+            raise OptionError(
+                f"{self.player_name}: starting_character is {self.starting_character}, but they "
+                "aren't in included_characters - you'd start with no character unlocked."
+            )
         self.freed_characters = set(starting_free_characters(self.starting_character))
 
-        included_characters = self.options.included_characters.value
         # included_nightlords.value may also contain "Everdark X" entries (see
         # game_data.EVERDARK_NIGHTLORD_ENTRIES/Options.py's IncludedNightlords) - split out here
         # since the night_aspect check below is about base Nightlords only, while random_subset

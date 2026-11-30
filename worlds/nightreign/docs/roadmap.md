@@ -6,9 +6,9 @@ promised — this is a running list of what's being considered/investigated, not
 - **Weaponsanity** — an idea that winning a run with each weapon is a check
 - **Relic drops** — receive relics as items.
 - **Shop checks** — send a check for buying something from the small jar bazaar
-- **Metaprogression** — "Progressive Level" / "Progressive Flask" items that raise your starting
-  level/flask count as you receive more of them.
-- **Traps** — Scarlet Rot!
-- **"Online-allowed" mode** — a read-only mode for traditional online play. Idk if this is even possible, early tests show this might not be possible
-- **Shifting Earth checks** — a check for beating a Shifting Earth expedition.
+- **POI checks** — a check for clearing a point of interest (camps, ruins, forts, etc.) during an
+  expedition.
 - **Field boss tracking** — checks tied to field bosses.
+- **Shifting Earth checks** — a check for beating a Shifting Earth expedition.
+- **Hide locked bosses** — hide Nightlords you haven't unlocked yet on the boss-select screen,
+  instead of only listing them in the overlay.

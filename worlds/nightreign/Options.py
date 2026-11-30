@@ -166,6 +166,16 @@ class StartingCharacter(Choice):
     option_undertaker = 9
     default = 0
 
+    # Same as StartingBoss.randomized: Choice.from_text resolves "random" over all ten characters,
+    # so generate_early() re-rolls over this slot's included_characters instead.
+    randomized: bool = False
+
+    @classmethod
+    def from_text(cls, text: str) -> "StartingCharacter":
+        option = super().from_text(text)
+        option.randomized = text.lower() == "random"
+        return option
+
 
 # option_* values above are positionally mapped to game_data.CHARACTERS order (world code resolves
 # a chosen value via CHARACTERS[value]) - this catches drift if the roster is ever reordered/edited.

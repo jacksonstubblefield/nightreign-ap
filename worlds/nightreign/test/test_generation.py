@@ -179,6 +179,55 @@ class NightreignGateCharacterUndertakerTest(WorldTestBase):
     }
 
 
+class NightreignRandomStartingCharacterTest(WorldTestBase):
+    # Reported 2026-11-29: "random" drew from all ten characters, ignoring included_characters.
+    # With 5 included, it often landed on an excluded one, so the slot started with no playable
+    # character, and in boss_per_character mode no boss either.
+    game = "Elden Ring Nightreign"
+    auto_construct = False
+
+    def test_random_respects_included_characters(self) -> None:
+        included = frozenset({"Raider", "Undertaker", "Wylder", "Ironeye", "Executor"})
+        for seed in range(50):
+            with self.subTest(seed=seed):
+                self.options = {"starting_character": "random", "included_characters": included,
+                                "gate_character_access": True,
+                                "check_style": "boss_per_character",
+                                "goal": "all_bosses_all_characters"}
+                self.world_setup(seed)
+                self.assertIn(self.world.starting_character, included)
+                self.assertNotIn(f"{self.world.starting_character} Character Access",
+                                 {item.name for item in self.multiworld.itempool})
+
+
+class NightreignExcludedStartingCharacterTest(WorldTestBase):
+    game = "Elden Ring Nightreign"
+    auto_construct = False
+
+    def test_excluded_starting_character_is_an_error_when_gated(self) -> None:
+        self.options = {"starting_character": "duchess", "gate_character_access": True,
+                        "included_characters": frozenset({"Wylder", "Raider"})}
+        with self.assertRaises(OptionError):
+            self.world_setup()
+
+    def test_excluded_starting_character_is_fine_when_ungated(self) -> None:
+        # starting_character means nothing without gating, so a stale value mustn't block a seed.
+        self.options = {"starting_character": "duchess", "gate_character_access": False,
+                        "included_characters": frozenset({"Wylder", "Raider"})}
+        self.world_setup()
+
+
+class NightreignExcludedStartingBossTest(WorldTestBase):
+    game = "Elden Ring Nightreign"
+    auto_construct = False
+
+    def test_excluded_starting_boss_is_an_error_when_gated(self) -> None:
+        self.options = {"starting_boss": "augur", "gate_boss_access": True,
+                        "included_nightlords": frozenset({"Tricephalos", "Gaping Jaw"})}
+        with self.assertRaises(OptionError):
+            self.world_setup()
+
+
 class NightreignGateBossAndCharacterAccessTogetherTest(WorldTestBase):
     game = "Elden Ring Nightreign"
     options = {

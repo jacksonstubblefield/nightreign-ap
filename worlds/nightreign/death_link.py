@@ -5,7 +5,7 @@ Every time the local player's HP hits 0 starts one "down episode", which lasts u
 above 0 (saved, or respawned) or the run ends. At most one DeathLink is sent per episode:
   - "downed" mode sends as soon as HP hits 0.
   - "dead" mode sends once the episode is known to be a full death - a dying animation (see
-    game_data.DYING_ANIMATION_RANGE), a respawn at full HP, or the run ending while still down
+    memory_offsets.DYING_ANIMATION_RANGE), a respawn at full HP, or the run ending while still down
     without a win (e.g. a co-op wipe).
 An episode that a received DeathLink started (client.py calls link_applied() right after writing
 HP 0) never sends anything, all the way through to its end - so a party of linked players going
@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .game_data import is_dying_animation
+from .memory_offsets import is_dying_animation
 
 DEATH_LINK_MODES = ("off", "dead", "downed")
 

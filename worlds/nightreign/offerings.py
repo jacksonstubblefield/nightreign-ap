@@ -4,7 +4,7 @@ tested on its own (see test/test_offerings.py).
 With otherworld_offerings on, received in-run items (Randomized Weapon/Talisman, Rune bundles) are
 held as offerings instead of delivered automatically - gifts from other worlds that the Nightfarer
 accepts when they need them. They're already held for free: an item stays pending until its
-(index, player) key lands in one of client.py's _delivered_* sets, and those are persisted per
+(index, player) key lands in one of run_state.py's delivered_* sets, and those are persisted per
 seed. All this module adds is the player's accept requests - how many of each held offering to let
 through. client.py's normal delivery path still decides when an accepted offering can actually
 land (in an Expedition, settled, not mid-flight, not a locked run), so one accepted in the

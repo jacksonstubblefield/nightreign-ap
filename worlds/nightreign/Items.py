@@ -3,7 +3,8 @@ from typing import NamedTuple
 from BaseClasses import Item, ItemClassification
 
 from .game_data import (ACCESS_CHARACTERS, ACCESS_NIGHTLORDS, CURRENCY_BUNDLES, EVERDARK_NIGHTLORDS,
-                        METAPROGRESSION_ITEMS, NIGHTLORDS, STATUS_TRAPS)
+                        METAPROGRESSION_ITEMS, NIGHTLORDS, STATUS_TRAPS, boss_access_item,
+                        character_access_item)
 
 
 class NightreignItem(Item):
@@ -31,7 +32,7 @@ BASE_ID = 3939000
 # ACCESS_NIGHTLORDS). BASE_ID+0..7 were retired flavor-only "Trophy" items; Access items start
 # at BASE_ID+8.. to avoid colliding with any old seed still holding a Trophy item id.
 item_table = {
-    f"{name} Access": ItemData(BASE_ID + len(NIGHTLORDS) + i, ItemClassification.progression)
+    boss_access_item(name): ItemData(BASE_ID + len(NIGHTLORDS) + i, ItemClassification.progression)
     for i, name in enumerate(ACCESS_NIGHTLORDS)
 } | {
     # Client-side, receiving this resolves to a real dropped weapon (see client.py's
@@ -45,7 +46,7 @@ item_table = {
     # same shape as the Nightlord Access items above, distinctly named so the two never collide.
     # Appended after everything above (ids continue sequentially) to avoid disturbing any existing
     # seed's item ids.
-    f"{name} Character Access": ItemData(
+    character_access_item(name): ItemData(
         BASE_ID + len(NIGHTLORDS) + len(ACCESS_NIGHTLORDS) + 2 + i, ItemClassification.progression
     )
     for i, name in enumerate(ACCESS_CHARACTERS)
@@ -54,7 +55,7 @@ item_table = {
     # treated as entirely separate bosses from their base Nightlord (own checks, own access item),
     # not a variant unlocked by the base Nightlord's own Access item. Appended after everything
     # above (ids continue sequentially) to avoid disturbing any existing seed's item ids.
-    f"Everdark {name} Access": ItemData(
+    boss_access_item(name, everdark=True): ItemData(
         BASE_ID + len(NIGHTLORDS) + len(ACCESS_NIGHTLORDS) + 2 + len(ACCESS_CHARACTERS) + i,
         ItemClassification.progression,
     )

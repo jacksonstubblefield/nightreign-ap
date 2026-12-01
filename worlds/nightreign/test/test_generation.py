@@ -20,14 +20,12 @@ from worlds.nightreign.game_data import (ALL_NIGHTLORD_ENTRIES, CHARACTERS, CURR
                                           EVERDARK_NIGHTLORDS, LEVEL_CAP, MAX_FLASK_FLOOR_CAP,
                                           METAPROGRESSION_ITEMS, NIGHTLORD_BONUS_INDICES,
                                           NIGHTLORDS, PROGRESSIVE_FLASK, PROGRESSIVE_LEVEL,
-                                          REWARD_CHECK_THRESHOLDS, STARTING_LEVEL,
-                                          STARTING_MAX_FLASKS, STATUS_TRAPS, level_floor,
-                                          max_flask_floor)
+                                          STARTING_LEVEL, STARTING_MAX_FLASKS, STATUS_TRAPS,
+                                          level_floor, max_flask_floor)
 from worlds.nightreign.Locations import (location_name, location_name_boss_only,
                                           location_name_everdark, location_name_everdark_boss_only,
                                           location_name_kill_bonus, location_name_night1,
-                                          location_name_night2, location_name_strong_reward,
-                                          location_name_weak_reward)
+                                          location_name_night2)
 from worlds.nightreign.Options import ProgressiveFlasks, ProgressiveLevels
 from worlds.nightreign.tracker import goal_rows
 
@@ -874,77 +872,10 @@ class NightreignNightClearChecksShareAccessRuleTest(WorldTestBase):
         self.assertTrue(self.can_reach_location(night2_location))
 
 
-# --- `weak_reward_checks`/`strong_reward_checks` option coverage ---
-# Both options are currently commented out in Options.py (the underlying memory counter fires on
-# any weapon pickup, not just genuine reward-tier POI clears - see game_data.py's
-# REWARD_CHECK_THRESHOLDS comment). There's no "on" state to test right now - only that the family
-# stays fully absent regardless of what a stale options dict might still ask for (an unknown option
-# key is silently ignored by the test harness, not an error, so this also guards against a
-# leftover "weak_reward_checks": True somewhere quietly doing nothing instead of failing loudly).
-# The commented-out On tests below are kept, not deleted, to restore quickly once the option
-# itself is restored.
-
-class NightreignWeakRewardChecksAlwaysOffTest(WorldTestBase):
-    game = "Elden Ring Nightreign"
-    options = {
-        "weak_reward_checks": True, "strong_reward_checks": True,  # ignored - see comment above
-        "included_nightlords": frozenset({"Tricephalos"}), "goal": "all_bosses_all_characters",
-    }
-
-    def test_no_weak_or_strong_reward_locations_added(self) -> None:
-        locations = self.multiworld.get_locations(self.world.player)
-        self.assertFalse(any(loc.name.startswith("Weak Reward ") for loc in locations))
-        self.assertFalse(any(loc.name.startswith("Strong Reward ") for loc in locations))
-
-
-# class NightreignWeakRewardChecksOnTest(WorldTestBase):
-#     game = "Elden Ring Nightreign"
-#     options = {
-#         "weak_reward_checks": True, "included_nightlords": frozenset({"Tricephalos"}),
-#         "goal": "all_bosses_all_characters",
-#     }
-#
-#     def test_adds_one_location_per_threshold(self) -> None:
-#         locations = self.multiworld.get_locations(self.world.player)
-#         names = {loc.name for loc in locations if loc.name.startswith("Weak Reward ")}
-#         expected = {
-#             location_name_weak_reward("Tricephalos", count) for count in REWARD_CHECK_THRESHOLDS
-#         }
-#         self.assertEqual(names, expected)
-#
-#     def test_weak_reward_locations_excluded_from_goal_groups(self) -> None:
-#         all_goal_ids = {
-#             location_id for group in self.world.goal_groups for location_id in group
-#         }
-#         weak_reward_ids = {
-#             loc.address for loc in self.multiworld.get_locations(self.world.player)
-#             if loc.name.startswith("Weak Reward ")
-#         }
-#         self.assertTrue(weak_reward_ids)
-#         self.assertTrue(weak_reward_ids.isdisjoint(all_goal_ids))
-#
-#
-# class NightreignStrongRewardChecksOnTest(WorldTestBase):
-#     game = "Elden Ring Nightreign"
-#     options = {
-#         "strong_reward_checks": True, "included_nightlords": frozenset({"Tricephalos"}),
-#         "goal": "all_bosses_all_characters",
-#     }
-#
-#     def test_adds_one_location_per_threshold(self) -> None:
-#         locations = self.multiworld.get_locations(self.world.player)
-#         names = {loc.name for loc in locations if loc.name.startswith("Strong Reward ")}
-#         expected = {
-#             location_name_strong_reward("Tricephalos", count) for count in REWARD_CHECK_THRESHOLDS
-#         }
-#         self.assertEqual(names, expected)
-
-
 class NightreignAllExtraCheckFamiliesTogetherTest(WorldTestBase):
     game = "Elden Ring Nightreign"
     # boss_per_character plus an Everdark entry, to exercise create_regions()'s full cross product
     # (the shape most likely to break silently) for the always-on bonus/Night 1/Night 2 families.
-    # weak_reward_checks/strong_reward_checks dropped from here - no "on" state exists right now.
     options = {
         "check_style": "boss_per_character",
         "included_nightlords": frozenset({"Tricephalos", "Everdark Tricephalos"}),
@@ -962,7 +893,7 @@ class NightreignAllExtraCheckFamiliesTogetherTest(WorldTestBase):
         # In boss_per_character mode, the only locations goal_groups (goal=all_bosses_all_characters)
         # should ever contain are the per-character Defeat checks - "Defeat Tricephalos as Wylder"
         # and its Everdark counterpart - everything else this slot generated (bonus checks, Night
-        # 1/2, weak/strong) must be disjoint. Exact-name exclusion, not a prefix match: a prefix
+        # 1/2) must be disjoint. Exact-name exclusion, not a prefix match: a prefix
         # match on "Defeat Tricephalos as" would also swallow "Defeat Tricephalos as Wylder x2" and
         # silently weaken this test.
         all_goal_ids = {
@@ -981,9 +912,9 @@ class NightreignAllExtraCheckFamiliesTogetherTest(WorldTestBase):
 
 class NightreignCurrencyBundleTableTest(unittest.TestCase):
     def test_every_bundle_names_a_grantable_currency(self) -> None:
-        from worlds.nightreign.game_data import CURRENCY_COUNTER_OFFSETS
+        from worlds.nightreign.game_data import CURRENCIES
         for name, (currency, amount, weight) in CURRENCY_BUNDLES.items():
-            self.assertIn(currency, CURRENCY_COUNTER_OFFSETS, name)
+            self.assertIn(currency, CURRENCIES, name)
             self.assertGreater(amount, 0, name)
             self.assertGreater(weight, 0, name)
 

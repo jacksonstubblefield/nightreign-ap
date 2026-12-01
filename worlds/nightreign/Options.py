@@ -453,8 +453,6 @@ option_groups = [
     OptionGroup("Extra Checks", [
         WinCountChecks,
         WinCountUpTo,
-        # WeakRewardChecks,
-        # StrongRewardChecks,
     ]),
     OptionGroup("Multiworld", [
         DeathLinkMode,
@@ -489,8 +487,6 @@ class NightreignOptions(PerGameCommonOptions):
     enabled_traps: EnabledTraps
     win_count_checks: WinCountChecks
     win_count_up_to: WinCountUpTo
-    # weak_reward_checks: WeakRewardChecks
-    # strong_reward_checks: StrongRewardChecks
     goal: Goal
     goal_random_min: GoalRandomMin
     goal_random_max: GoalRandomMax

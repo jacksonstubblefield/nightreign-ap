@@ -3,7 +3,7 @@ from typing import NamedTuple, Optional
 from BaseClasses import Location
 
 from .game_data import (CHARACTERS, EVERDARK_NIGHTLORDS, NIGHTLORD_BONUS_INDICES, NIGHTLORDS,
-                        REWARD_CHECK_THRESHOLDS, WIN_COUNT_THRESHOLDS)
+                        WIN_COUNT_THRESHOLDS)
 
 # The bonus indices that existed before checks_per_boss was configurable - their tables keep their
 # original spot in the id layout below; the rest of NIGHTLORD_BONUS_INDICES (6-10) is appended at
@@ -163,52 +163,6 @@ def location_name_night2(
     return f"Clear Night 2 vs {subject}"
 
 
-def location_name_weak_reward(
-    nightlord: str, count: int, character: Optional[str] = None, everdark: bool = False
-) -> str:
-    """Generates the location name for a cumulative "Weak Reward vs X N times" threshold (see
-    game_data.REWARD_CHECK_THRESHOLDS, fixed at 1-5) - fires on collecting a Weak-tier
-    reward-tier POI pickup (see memory_reader.WEAPON_PICKUP_COUNTER_OFFSET) while on an expedition
-    against this Nightlord. "Weak"/"Strong" is the game's own naming for this reward tier.
-
-    Args:
-        nightlord (str): Nightlord name.
-        count (int): the cumulative-pickup threshold (1-5).
-        character (str, optional): Nightreign character name, in BossWithCharacter mode.
-        everdark (bool): whether this is the Nightlord's Everdark Sovereign form.
-
-    Returns:
-        str: The generated location name.
-    """
-    subject = f"Everdark {nightlord}" if everdark else nightlord
-    if character is not None:
-        return f"Weak Reward vs {subject} as {character} x{count}"
-    return f"Weak Reward vs {subject} x{count}"
-
-
-def location_name_strong_reward(
-    nightlord: str, count: int, character: Optional[str] = None, everdark: bool = False
-) -> str:
-    """Generates the location name for a cumulative "Strong Reward vs X N times" threshold (see
-    game_data.REWARD_CHECK_THRESHOLDS, fixed at 1-5) - fires on collecting a Strong-tier
-    reward-tier POI pickup (see memory_reader.BUFF_PICK_COUNTER_OFFSET) while on an expedition
-    against this Nightlord.
-
-    Args:
-        nightlord (str): Nightlord name.
-        count (int): the cumulative-pickup threshold (1-5).
-        character (str, optional): Nightreign character name, in BossWithCharacter mode.
-        everdark (bool): whether this is the Nightlord's Everdark Sovereign form.
-
-    Returns:
-        str: The generated location name.
-    """
-    subject = f"Everdark {nightlord}" if everdark else nightlord
-    if character is not None:
-        return f"Strong Reward vs {subject} as {character} x{count}"
-    return f"Strong Reward vs {subject} x{count}"
-
-
 # One location per (character x Nightlord), plus one boss-only location per Nightlord, plus the
 # same two shapes again for Everdark (over EVERDARK_NIGHTLORDS, which excludes Night Aspect) - the
 # full matrix regardless of a player's options (World.create_regions() filters it per-player).
@@ -246,21 +200,36 @@ _win_count_table = {
     for i, count in enumerate(WIN_COUNT_THRESHOLDS)
 }
 
-# Extra check-density families (kill-bonus, Night 1/Night 2 clear, weak/strong reward) - each gets
-# the same 4 shapes as the tables above (per-character/boss-only x base/Everdark), built via two
-# small shared helpers (_append_family for the threshold/index-list families - kill-bonus, weak/
-# strong reward; _append_single for Night 1/Night 2 Clear, which have no such dimension) instead of
-# 20 near-duplicate comprehensions. `_extra_tables` tracks every table built so far (seeded with the
-# 5 above) purely so each new table's id range starts right after the last one - strict append
-# order, so ids never shift for older seeds regardless of which families a given slot actually uses.
+# Extra check-density families (kill-bonus, Night 1/Night 2 clear) - each gets the same 4 shapes as
+# the tables above (per-character/boss-only x base/Everdark), built via two small shared helpers
+# (_append_family for kill-bonus's index list; _append_single for Night 1/Night 2 Clear, which have
+# no such dimension) instead of near-duplicate comprehensions. `_extra_tables` tracks every table
+# built so far (seeded with the 5 above), plus _reserve_ids() for retired ranges, purely so each new
+# table's id range starts right after the last one - strict append order, so ids never shift for
+# older seeds regardless of which families a given slot actually uses.
 _extra_tables: list[dict] = [
     _per_character_table, _boss_only_table, _everdark_per_character_table,
     _everdark_boss_only_table, _win_count_table,
 ]
 
 
+# Ids skipped by _reserve_ids() so far (retired families whose range must stay unused).
+_reserved_id_count = 0
+
+
+def _next_id() -> int:
+    return BASE_ID + sum(len(table) for table in _extra_tables) + _reserved_id_count
+
+
+def _reserve_ids(count: int) -> None:
+    """Skips `count` ids at the current end of the layout without adding any names, so a dropped
+    family's range is never reused and every later table keeps its ids."""
+    global _reserved_id_count
+    _reserved_id_count += count
+
+
 def _append_family(name_fn, characters: tuple, nightlords: list, thresholds, everdark: bool = False) -> dict:
-    start = BASE_ID + sum(len(table) for table in _extra_tables)
+    start = _next_id()
     table = {
         name_fn(nightlord, count, character, everdark): LocationData(start + i)
         for i, (character, nightlord, count) in enumerate(
@@ -277,7 +246,7 @@ def _append_family(name_fn, characters: tuple, nightlords: list, thresholds, eve
 def _append_single(name_fn, characters: tuple, nightlords: list, everdark: bool = False) -> dict:
     """Like _append_family, but for a family with exactly one location per (nightlord, character)
     pair - no threshold/index dimension at all (Night 1/Night 2 Clear)."""
-    start = BASE_ID + sum(len(table) for table in _extra_tables)
+    start = _next_id()
     table = {
         name_fn(nightlord, character, everdark): LocationData(start + i)
         for i, (character, nightlord) in enumerate(
@@ -320,33 +289,10 @@ _night2_everdark_boss_only_table = _append_single(
     location_name_night2, (None,), EVERDARK_NIGHTLORDS, everdark=True
 )
 
-_weak_reward_per_character_table = _append_family(
-    location_name_weak_reward, tuple(CHARACTERS), NIGHTLORDS, REWARD_CHECK_THRESHOLDS
-)
-_weak_reward_boss_only_table = _append_family(
-    location_name_weak_reward, (None,), NIGHTLORDS, REWARD_CHECK_THRESHOLDS
-)
-_weak_reward_everdark_per_character_table = _append_family(
-    location_name_weak_reward, tuple(CHARACTERS), EVERDARK_NIGHTLORDS, REWARD_CHECK_THRESHOLDS,
-    everdark=True,
-)
-_weak_reward_everdark_boss_only_table = _append_family(
-    location_name_weak_reward, (None,), EVERDARK_NIGHTLORDS, REWARD_CHECK_THRESHOLDS, everdark=True
-)
-
-_strong_reward_per_character_table = _append_family(
-    location_name_strong_reward, tuple(CHARACTERS), NIGHTLORDS, REWARD_CHECK_THRESHOLDS
-)
-_strong_reward_boss_only_table = _append_family(
-    location_name_strong_reward, (None,), NIGHTLORDS, REWARD_CHECK_THRESHOLDS
-)
-_strong_reward_everdark_per_character_table = _append_family(
-    location_name_strong_reward, tuple(CHARACTERS), EVERDARK_NIGHTLORDS, REWARD_CHECK_THRESHOLDS,
-    everdark=True,
-)
-_strong_reward_everdark_boss_only_table = _append_family(
-    location_name_strong_reward, (None,), EVERDARK_NIGHTLORDS, REWARD_CHECK_THRESHOLDS, everdark=True
-)
+# Retired id range: 1980 ids (3941432-3943411) once used by the Weak/Strong Reward checks, dropped
+# for good on 2026-11-24. Never reuse them - an old seed may still hold them - and keep them here
+# so the extended kill-bonus tables below keep their ids (pinned by test_location_ids.py).
+_reserve_ids(1980)
 
 # Bonus indices 6-10 (checks_per_boss above the old fixed 5) - appended last, see
 # _ORIGINAL_BONUS_INDICES.

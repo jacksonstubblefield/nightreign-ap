@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from typing import Optional
 
 from .game_data import (ALL_NIGHTLORD_ENTRIES, CHARACTERS, EVERDARK_NIGHTLORDS,
-                        NIGHTLORD_BONUS_INDICES, NIGHTLORDS)
+                        NIGHTLORD_BONUS_INDICES, NIGHTLORDS, character_access_item, missing_access,
+                        nightlord_entry)
 from .Locations import (location_name, location_name_boss_only, location_name_everdark,
                         location_name_everdark_boss_only, location_name_kill_bonus,
                         location_name_night1, location_name_night2, location_name_to_id,
@@ -81,13 +82,17 @@ def boss_rows(
     subjects += [(name, True) for name in EVERDARK_NIGHTLORDS if name in everdark_nightlords]
     rows = []
     for nightlord, everdark in subjects:
-        display = f"Everdark {nightlord}" if everdark else nightlord
-        boss_locked = gate_boss_access and f"{display} Access" not in owned
+        display = nightlord_entry(nightlord, everdark)
+
+        def locked(character: Optional[str]) -> bool:
+            return any(missing_access(owned, nightlord, everdark, character,
+                                      gate_boss_access, gate_character_access))
+
         if not per_character:
             status = _checks_status(boss_location_names(nightlord, None, everdark), slot_locations, sent)
             if status is None:
                 continue
-            rows.append(TrackerRow(display, LOCKED if boss_locked and status != DONE else status))
+            rows.append(TrackerRow(display, LOCKED if status != DONE and locked(None) else status))
             continue
         children = []
         for character in included_characters:
@@ -96,9 +101,7 @@ def boss_rows(
             )
             if status is None:
                 continue
-            character_locked = (gate_character_access
-                                and f"{character} Character Access" not in owned)
-            if status != DONE and (boss_locked or character_locked):
+            if status != DONE and locked(character):
                 status = LOCKED
             children.append(TrackerRow(character, status))
         if children:
@@ -109,7 +112,7 @@ def boss_rows(
 def character_rows(owned: set, included_characters: list) -> list[TrackerRow]:
     """Plain received (green) / not received (red) list - no check tracking."""
     return [
-        TrackerRow(name, AVAILABLE if f"{name} Character Access" in owned else LOCKED)
+        TrackerRow(name, AVAILABLE if character_access_item(name) in owned else LOCKED)
         for name in included_characters
     ]
 
@@ -125,15 +128,15 @@ def win_count_rows(slot_locations: set, sent: set, thresholds: list) -> list[Tra
     return rows
 
 
-# Location id -> (nightlord entry, character or None) for every Defeat check - the only locations
-# goal_groups can contain (see __init__.py's create_regions()). Everdark checks map to their
-# "Everdark X" entry, so f"{entry} Access" is the right Access item name for both kinds.
+# Location id -> (nightlord, everdark, character or None) for every Defeat check - the only
+# locations goal_groups can contain (see __init__.py's create_regions()).
 _DEFEAT_SUBJECTS = {
-    **{location_name_to_id[location_name_boss_only(n)]: (n, None) for n in NIGHTLORDS},
-    **{location_name_to_id[location_name(c, n)]: (n, c) for n in NIGHTLORDS for c in CHARACTERS},
-    **{location_name_to_id[location_name_everdark_boss_only(n)]: (f"Everdark {n}", None)
+    **{location_name_to_id[location_name_boss_only(n)]: (n, False, None) for n in NIGHTLORDS},
+    **{location_name_to_id[location_name(c, n)]: (n, False, c)
+       for n in NIGHTLORDS for c in CHARACTERS},
+    **{location_name_to_id[location_name_everdark_boss_only(n)]: (n, True, None)
        for n in EVERDARK_NIGHTLORDS},
-    **{location_name_to_id[location_name_everdark(c, n)]: (f"Everdark {n}", c)
+    **{location_name_to_id[location_name_everdark(c, n)]: (n, True, c)
        for n in EVERDARK_NIGHTLORDS for c in CHARACTERS},
 }
 
@@ -150,19 +153,17 @@ def goal_rows(
     - a single boss-only id is a plain "X" row.
     A pending objective is red when its Access item(s) aren't received, else green."""
 
-    def status(location_id: int, nightlord: str, character: Optional[str]) -> str:
+    def status(location_id: int) -> str:
         if location_id in sent:
             return DONE
-        if gate_boss_access and f"{nightlord} Access" not in owned:
-            return LOCKED
-        if (gate_character_access and character is not None
-                and f"{character} Character Access" not in owned):
+        if any(missing_access(owned, *_DEFEAT_SUBJECTS[location_id],
+                              gate_boss_access, gate_character_access)):
             return LOCKED
         return AVAILABLE
 
     def child(location_id: int) -> tuple[int, TrackerRow]:
-        nightlord, character = _DEFEAT_SUBJECTS[location_id]
-        return CHARACTERS.index(character), TrackerRow(character, status(location_id, nightlord, character))
+        character = _DEFEAT_SUBJECTS[location_id][2]
+        return CHARACTERS.index(character), TrackerRow(character, status(location_id))
 
     any_of: dict[str, list] = {}
     all_of: dict[str, list] = {}
@@ -171,14 +172,15 @@ def goal_rows(
         ids = [i for i in group if i in _DEFEAT_SUBJECTS]
         if not ids:
             continue
-        nightlord, character = _DEFEAT_SUBJECTS[ids[0]]
+        nightlord, everdark, character = _DEFEAT_SUBJECTS[ids[0]]
+        entry = nightlord_entry(nightlord, everdark)
         if len(ids) > 1:
-            any_of[nightlord] = [row for _, row in sorted((child(i) for i in ids),
-                                                          key=lambda pair: pair[0])]
+            any_of[entry] = [row for _, row in sorted((child(i) for i in ids),
+                                                      key=lambda pair: pair[0])]
         elif character is None:
-            boss_only[nightlord] = status(ids[0], nightlord, None)
+            boss_only[entry] = status(ids[0])
         else:
-            all_of.setdefault(nightlord, []).append(child(ids[0]))
+            all_of.setdefault(entry, []).append(child(ids[0]))
 
     rows = []
     for nightlord in ALL_NIGHTLORD_ENTRIES:

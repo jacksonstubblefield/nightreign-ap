@@ -70,7 +70,7 @@ _TRAMPOLINE_SUFFIX = bytes.fromhex(
 def set_player_hp(pm: pymem.Pymem, hp_address: int, hp: int) -> bool:
     """Writes the local player's HP (address from memory_reader's player_hp_address()). A plain
     data write, no trampoline: writing 0 is DeathLink's receive path - the game treats it exactly
-    like a fatal hit (see game_data.PLAYER_HP_OFFSETS). False if the write failed."""
+    like a fatal hit (see memory_offsets.PLAYER_HP_OFFSETS). False if the write failed."""
     try:
         pm.write_int(hp_address, hp)
         return True
@@ -79,7 +79,7 @@ def set_player_hp(pm: pymem.Pymem, hp_address: int, hp: int) -> bool:
 
 
 def set_max_flasks(pm: pymem.Pymem, max_flask_address: int, count: int) -> bool:
-    """Writes the local player's max flask charges (PlayerGameData + game_data.MAX_FLASK_OFFSET) -
+    """Writes the local player's max flask charges (PlayerGameData + memory_offsets.MAX_FLASK_OFFSET) -
     Progressive Flask's write path. A plain byte write, no setter call needed. False if the write
     failed."""
     try:
@@ -289,7 +289,7 @@ _ALL_BOSSES_UNLOCKED_BYTES = bytes.fromhex("9090")
 
 # --- Item-drop write primitive (randomized-weapon filler) ---
 # Ported from the CT table's "Sly - ItemDrop" script (contributor Volkov_ilya37) - see
-# game_data.py's MAPITEMMAN_AOB/ITEMDROP_CALL_AOB/TLS_SLOT_FETCHER_ITEMDROP_AOB/ABOBA_AOB.
+# memory_offsets.py's MAPITEMMAN_AOB/ITEMDROP_CALL_AOB/TLS_SLOT_FETCHER_ITEMDROP_AOB/ABOBA_AOB.
 
 def _resolve_remote_tls_set_value(pm: pymem.Pymem) -> int:
     """TlsSetValue's address in the target process. The CT script calls it by bare name, which
@@ -511,7 +511,7 @@ class NightreignItemDropWriter:
 
         -1 means "none" for weapon_art/wep_effect/magic_skill_1/2, matching the game's own
         sentinel convention. wep_effect's *tier* is capped automatically via
-        game_data.EFFECT_CAP_MAP, the same way upgrade_level is capped against this specific
+        item_data.EFFECT_CAP_MAP, the same way upgrade_level is capped against this specific
         weapon's own max reinforcement tier (see _clamp_upgrade_tier) - both mirror
         checkTier/getEffectCap in the source script exactly.
 

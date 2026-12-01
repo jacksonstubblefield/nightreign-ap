@@ -27,12 +27,12 @@ GAMEDATAMAN_AOB = "48 8B 0D ?? ?? ?? ?? F3 48 0F 2C C0"
 
 # Same pointer-slot shape as the two above, but the `mov reg,[rip+disp32]` instruction isn't at
 # the start of the match - it starts MAPITEMMAN_AOB_OFFSET bytes in (ported from
-# worlds/nightreign/game_data.py's production copy of the same AOB/offset).
+# worlds/nightreign/memory_offsets.py's production copy of the same AOB/offset).
 MAPITEMMAN_AOB = "48 8B C8 E8 ?? ?? ?? ?? 0F 28 00 66 0F 7F 44 24 50"
 MAPITEMMAN_AOB_OFFSET = 0x11
 
 # Same pointer-slot shape as GAMEMAN_AOB/GAMEDATAMAN_AOB (offset 0), ported from
-# worlds/nightreign/game_data.py. Unlike those two, WorldChrMan's live object address changes
+# worlds/nightreign/memory_offsets.py. Unlike those two, WorldChrMan's live object address changes
 # across scenes (re-walk on every read, don't cache) - this is where entity/enemy data would live,
 # unlike GameDataMan/MapItemMan which turned out to be reward/pickup-focused.
 WORLDCHRMAN_AOB = "48 8B 05 ?? ?? ?? ?? 0F 28 F1 48 85 C0"

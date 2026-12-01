@@ -4,9 +4,10 @@ from worlds.AutoWorld import World, WebWorld
 from worlds.LauncherComponents import Component, Type, components, icon_paths, launch_subprocess
 
 from .game_data import (ACCESS_CHARACTERS, ACCESS_NIGHTLORDS, CHARACTERS, CURRENCY_BUNDLES,
-                        CURRENCY_COUNTER_OFFSETS, EVERDARK_NIGHTLORD_ENTRIES, EVERDARK_NIGHTLORDS,
+                        CURRENCIES, EVERDARK_NIGHTLORD_ENTRIES, EVERDARK_NIGHTLORDS,
                         NIGHTLORDS, PROGRESSIVE_FLASK, PROGRESSIVE_LEVEL, bonus_indices,
-                        bundles_for_amount, currency_bundle_names,
+                        boss_access_item, bundles_for_amount, character_access_item,
+                        currency_bundle_names,
                         starting_free_characters,
                         starting_free_everdark_nightlords, starting_free_nightlords,
                         WIN_COUNT_PROGRESSION_MAX, win_count_threshold_list)
@@ -14,8 +15,7 @@ from .Items import FILLER_ITEM_NAMES, NightreignItem, item_name_to_id, item_tabl
 from .Locations import (NightreignLocation, location_name, location_name_boss_only,
                         location_name_everdark, location_name_everdark_boss_only,
                         location_name_kill_bonus, location_name_night1, location_name_night2,
-                        location_name_strong_reward, location_name_to_id, location_name_weak_reward,
-                        location_name_win_count)
+                        location_name_to_id, location_name_win_count)
 from .Options import NightreignOptions, option_groups
 
 
@@ -77,13 +77,8 @@ class NightreignWorld(World):
     with night_checks on (the default) each Nightlord has exactly one Night 1 Clear and one Night 2
     Clear location, detected via the day/night phase transition rather than the win itself (Night 1
     on defeating the mid-run boss, Night 2 on a successful transition out of the Nightlord fight
-    itself). A third family, weak_reward_checks/strong_reward_checks (cumulative counters, fixed at
-    1-5, for the game's own "Weak"/"Strong" reward-tier POI pickups) exists in Locations.py/
-    client.py but its Options.py toggles are currently commented out - live-confirmed to also fire
-    on any weapon pickup at all, including this world's own randomized weapon drops, so there's no
-    way to enable it right now (see Options.py for the known-issue writeup, still there next to the
-    commented-out classes). The bonus and night families mirror check_style and cover
-    Everdark Sovereigns the same way the base locations do.
+    itself). The bonus and night families mirror check_style and cover Everdark Sovereigns the
+    same way the base locations do.
     """
 
     game = "Elden Ring Nightreign"
@@ -109,8 +104,6 @@ class NightreignWorld(World):
     goal_groups: list[list[int]]
     goal_random_count: int
     win_count_thresholds: list[int]
-    weak_reward_thresholds: list[int]
-    strong_reward_thresholds: list[int]
 
     def generate_early(self) -> None:
         # No item/location gating here (topology_present = False), so there's no CollectionState
@@ -239,16 +232,6 @@ class NightreignWorld(World):
         if self.options.win_count_checks:
             self.win_count_thresholds = win_count_threshold_list(self.options.win_count_up_to.value)
 
-        # weak_reward_thresholds/strong_reward_thresholds: always empty for now - WeakRewardChecks/
-        # StrongRewardChecks are commented out in Options.py (the underlying memory counter fires on
-        # any weapon pickup, not just genuine reward-tier POI clears - see game_data.py's
-        # REWARD_CHECK_THRESHOLDS comment). Left as real attributes (rather than deleted) so
-        # create_regions()/fill_slot_data() below don't need their own special-casing, and so
-        # restoring the option later is just restoring these two lines. Night 1/Night 2 Clear and
-        # the Nightlord Bonus checks have no threshold list at all - see checks_per_boss/night_checks.
-        self.weak_reward_thresholds = []
-        self.strong_reward_thresholds = []
-
     def create_regions(self) -> None:
         included_nightlords = self.options.included_nightlords.value
 
@@ -305,9 +288,7 @@ class NightreignWorld(World):
         # association those pairs already carry so the access_rule built below stays identical to
         # the base "Defeat X" location's. Nightlord Bonus (checks_per_boss - 1 extra locations
         # alongside "Defeat X") and Night 1/Night 2 Clear (exactly one location each, only with
-        # night_checks on) are on by default. Weak/Strong Reward stay opt-in, capped at a fixed 1-5
-        # (self.weak_reward_thresholds/strong_reward_thresholds are [] when their toggle is off -
-        # see generate_early()).
+        # night_checks on) are on by default.
         def _expand_thresholds(base_list, name_fn, thresholds, everdark) -> list:
             return [
                 (name_fn(nightlord, count, character, everdark), nightlord, character)
@@ -334,24 +315,10 @@ class NightreignWorld(World):
         night1_everdark_locations = _expand_single(night_everdark_bases, location_name_night1, True)
         night2_locations = _expand_single(night_bases, location_name_night2, False)
         night2_everdark_locations = _expand_single(night_everdark_bases, location_name_night2, True)
-        weak_reward_locations = _expand_thresholds(
-            locations, location_name_weak_reward, self.weak_reward_thresholds, False
-        )
-        weak_reward_everdark_locations = _expand_thresholds(
-            everdark_locations, location_name_weak_reward, self.weak_reward_thresholds, True
-        )
-        strong_reward_locations = _expand_thresholds(
-            locations, location_name_strong_reward, self.strong_reward_thresholds, False
-        )
-        strong_reward_everdark_locations = _expand_thresholds(
-            everdark_locations, location_name_strong_reward, self.strong_reward_thresholds, True
-        )
         extra_check_locations = (
             kill_bonus_locations + kill_bonus_everdark_locations
             + night1_locations + night1_everdark_locations
             + night2_locations + night2_everdark_locations
-            + weak_reward_locations + weak_reward_everdark_locations
-            + strong_reward_locations + strong_reward_everdark_locations
         )
 
         # Cumulative "Win N Expeditions" locations - independent of boss/character, seed-scoped
@@ -412,25 +379,17 @@ class NightreignWorld(World):
             # controls in-game unlocking, never location reachability. Combined via a small
             # AND-rule when both the Nightlord and the character are gated, the same way AP's
             # access_rule mechanism is meant to be composed.
-            rules = []
-            if everdark:
-                if self.options.gate_boss_access and nightlord not in self.freed_everdark_nightlords:
-                    rules.append(lambda state, nightlord=nightlord: state.has(
-                        f"Everdark {nightlord} Access", self.player
-                    ))
-            elif self.options.gate_boss_access and nightlord not in self.freed_nightlords:
-                rules.append(lambda state, nightlord=nightlord: state.has(
-                    f"{nightlord} Access", self.player
-                ))
+            required = []
+            freed_bosses = self.freed_everdark_nightlords if everdark else self.freed_nightlords
+            if self.options.gate_boss_access and nightlord not in freed_bosses:
+                required.append(boss_access_item(nightlord, everdark))
             if (character is not None and self.options.gate_character_access
                     and character not in self.freed_characters):
-                rules.append(lambda state, character=character: state.has(
-                    f"{character} Character Access", self.player
-                ))
-            if len(rules) == 1:
-                location.access_rule = rules[0]
-            elif rules:
-                location.access_rule = lambda state, rules=rules: all(rule(state) for rule in rules)
+                required.append(character_access_item(character))
+            if required:
+                location.access_rule = lambda state, required=tuple(required): state.has_all(
+                    required, self.player
+                )
             # Everdark locations are NOT excluded from progression (unlike an earlier revision of
             # this feature): now that Everdark Sovereigns are entirely separate bosses with their
             # own Access item, an Everdark location is just as legitimate a place for AP's fill
@@ -453,10 +412,6 @@ class NightreignWorld(World):
         _add_menu_locations(night1_everdark_locations, everdark=True)
         _add_menu_locations(night2_locations, everdark=False)
         _add_menu_locations(night2_everdark_locations, everdark=True)
-        _add_menu_locations(weak_reward_locations, everdark=False)
-        _add_menu_locations(weak_reward_everdark_locations, everdark=True)
-        _add_menu_locations(strong_reward_locations, everdark=False)
-        _add_menu_locations(strong_reward_everdark_locations, everdark=True)
         # No access_rule: win-count locations aren't tied to any specific boss/character Access
         # item, so - like everything else here (topology_present = False) - they're reachable from
         # the start. Thresholds above WIN_COUNT_PROGRESSION_MAX are excluded (filler/traps only),
@@ -477,7 +432,7 @@ class NightreignWorld(World):
         if self.options.gate_boss_access:
             included_nightlords = self.options.included_nightlords.value
             access_names = [
-                f"{name} Access" for name in ACCESS_NIGHTLORDS
+                boss_access_item(name) for name in ACCESS_NIGHTLORDS
                 if name in included_nightlords and name not in self.freed_nightlords
             ]
 
@@ -485,7 +440,7 @@ class NightreignWorld(World):
         if self.options.gate_character_access:
             included_characters = self.options.included_characters.value
             character_access_names = [
-                f"{name} Character Access" for name in ACCESS_CHARACTERS
+                character_access_item(name) for name in ACCESS_CHARACTERS
                 if name in included_characters and name not in self.freed_characters
             ]
 
@@ -496,7 +451,7 @@ class NightreignWorld(World):
         everdark_access_names = []
         if self.options.gate_boss_access:
             everdark_access_names = [
-                f"Everdark {name} Access" for name in self.everdark_nightlords
+                boss_access_item(name, everdark=True) for name in self.everdark_nightlords
                 if name not in self.freed_everdark_nightlords
             ]
 
@@ -565,7 +520,7 @@ class NightreignWorld(World):
         if traps and self.random.randint(1, 100) <= self.options.trap_percentage.value:
             return self.random.choice(traps)
         name = self.random.choice(self._enabled_filler_names())
-        if name not in CURRENCY_COUNTER_OFFSETS:
+        if name not in CURRENCIES:
             return name
         bundles = currency_bundle_names(name)
         weights = [CURRENCY_BUNDLES[bundle][2] for bundle in bundles]
@@ -596,13 +551,6 @@ class NightreignWorld(World):
             "night_checks": bool(self.options.night_checks),
             "win_count_checks": bool(self.options.win_count_checks),
             "win_count_thresholds": self.win_count_thresholds,
-            # weak_reward_checks/strong_reward_checks: hardcoded False - the options are commented
-            # out in Options.py (see generate_early()'s comment above). weak/strong_reward_thresholds
-            # stay real keys (always []) so client.py's slot_data schema doesn't need touching.
-            "weak_reward_checks": False,
-            "weak_reward_thresholds": self.weak_reward_thresholds,
-            "strong_reward_checks": False,
-            "strong_reward_thresholds": self.strong_reward_thresholds,
             "everdark_nightlords": self.everdark_nightlords,
             # Base Nightlords/characters this slot includes - lets the client's Unlocks tab list
             # only what's actually in play (Everdark entries go through everdark_nightlords above).

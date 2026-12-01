@@ -26,11 +26,10 @@ import pymem.pattern
 import pymem.process
 
 try:
-    from .game_data import (
+    from .game_data import CHARACTER_CLASS_NAMES, DRIFT_TOLERANCE, UNSET_SENTINEL, boss_id_candidates
+    from .memory_offsets import (
         ABOBA_AOB,
         ABOBA_FUNC_OFFSET,
-        CHARACTER_CLASS_NAMES,
-        DRIFT_TOLERANCE,
         ITEMDROP_CALL_AOB,
         ITEMDROP_CALL_FUNC_OFFSET,
         MAPITEMMAN_AOB,
@@ -47,25 +46,23 @@ try:
         SPEFFECT_CALL_BACKOFF,
         TLS_FAKE_CONTEXT_RVA,
         TLS_SLOT_FETCHER_ITEMDROP_AOB,
-        UNSET_SENTINEL,
         WORLDCHRMAN_AOB,
         WORLDCHRMAN_ANIM_FINAL_OFFSET,
         WORLDCHRMAN_ANIM_OFFSETS,
-        boss_id_candidates,
     )
 except ImportError:
-    # Run directly as a script, not as part of the worlds.nightreign package -
-    # `worlds/__init__.py` pulls in the entire AP core, which would defeat the point of this
-    # module being independently testable. Fall back to a plain sys.path import instead.
+    # Run directly as a script, not as part of the worlds.nightreign package: importing
+    # `worlds` pulls in the whole AP core, so fall back to a plain sys.path import.
     import os
     import sys
 
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     from game_data import (  # type: ignore[no-redef]
+        CHARACTER_CLASS_NAMES, DRIFT_TOLERANCE, UNSET_SENTINEL, boss_id_candidates,
+    )
+    from memory_offsets import (  # type: ignore[no-redef]
         ABOBA_AOB,
         ABOBA_FUNC_OFFSET,
-        CHARACTER_CLASS_NAMES,
-        DRIFT_TOLERANCE,
         ITEMDROP_CALL_AOB,
         ITEMDROP_CALL_FUNC_OFFSET,
         MAPITEMMAN_AOB,
@@ -82,11 +79,9 @@ except ImportError:
         SPEFFECT_CALL_BACKOFF,
         TLS_FAKE_CONTEXT_RVA,
         TLS_SLOT_FETCHER_ITEMDROP_AOB,
-        UNSET_SENTINEL,
         WORLDCHRMAN_AOB,
         WORLDCHRMAN_ANIM_FINAL_OFFSET,
         WORLDCHRMAN_ANIM_OFFSETS,
-        boss_id_candidates,
     )
 
 PROCESS_NAME = "nightreign.exe"
@@ -173,8 +168,8 @@ EVERDARK_FLAG_OFFSET = 0xE0
 DAY_NIGHT_PHASE_OFFSET = 0x00DE
 
 # GameDataMan-relative bytes: monotonic per-expedition counters, reset to 0 at the start of each new
-# expedition (same lifecycle as the offsets above). Originally found as "Weak"/"Strong" reward-tier
-# POI pickup counters, but a narrated live run (2026-10-04) showed what they actually count:
+# expedition (same lifecycle as the offsets above). Originally hoped to be reward-tier POI pickup
+# counters, but a narrated live run (2026-10-04) showed what they actually count:
 # - WEAPON_PICKUP_COUNTER_OFFSET (+0x194): every weapon acquired, from any source - reward orbs,
 #   chests, and plain ground pickups alike, regardless of rarity (blue and orange both counted).
 # - BUFF_PICK_COUNTER_OFFSET (+0x604): buff/passive picks from boss reward orbs (field bosses, night
@@ -182,8 +177,7 @@ DAY_NIGHT_PHASE_OFFSET = 0x00DE
 #   the kill (Augur and Night Aspect both live-confirmed; Night Aspect's phase-1 end did not tick
 #   it). Not every orb pick counts: a Night 2 "Winding Grace" pick did not. See client.py's
 #   _trigger_win / game_data.is_nightlord_kill_tick for how the Nightlord-kill tick is used.
-# The weak_reward_checks/strong_reward_checks options built on these stay default-off: neither is
-# a POI-clear signal.
+# Neither is a POI-clear signal. The weapon counter is only shown by the client's /status command.
 WEAPON_PICKUP_COUNTER_OFFSET = 0x0194
 BUFF_PICK_COUNTER_OFFSET = 0x0604
 
@@ -390,7 +384,7 @@ class NightreignMemoryReader:
     def _resolve_pointer_slot(self, pm: pymem.Pymem, aob: str, offset: int = 0) -> int:
         """offset shifts the match address forward before the RIP-relative math below - needed
         when the actual `mov reg,[rip+disp32]` instruction isn't at the start of the AOB match
-        (e.g. MAPITEMMAN_AOB in game_data.py). Mirrors the CT table's own registerBaseAddr()
+        (e.g. memory_offsets.MAPITEMMAN_AOB). Mirrors the CT table's own registerBaseAddr()
         Lua resolver exactly: `address = match + offset`, then `address + 7 + disp32`."""
         pattern = _aob_to_regex_bytes(aob)
         module = pymem.process.module_from_name(pm.process_handle, self.process_name)
@@ -469,7 +463,7 @@ class NightreignMemoryReader:
 
     def resolve_currency_target(self, currency: str) -> int:
         """Resolves the grant-function entry point for one currency ("Murk"/"Runes"/
-        "Sovereign Sigil" - see game_data.CURRENCY_COUNTER_OFFSETS) for memory_writer.py's
+        "Sovereign Sigil" - see memory_offsets.CURRENCY_COUNTER_OFFSETS) for memory_writer.py's
         NightreignCurrencyWriter. Resolved one currency at a time so a patch breaking one AOB only
         disables that currency, not the others. Same call-only-when-wanted convention as
         resolve_event_flag_targets()."""
@@ -489,7 +483,7 @@ class NightreignMemoryReader:
         return self._read_player_data_base()
 
     def read_player_data_uint(self, offset: int) -> Optional[int]:
-        """A uint32 at PlayerGameData+offset (e.g. game_data.MURK_COUNTER_OFFSET), or None if
+        """A uint32 at PlayerGameData+offset (e.g. memory_offsets.MURK_COUNTER_OFFSET), or None if
         unreadable."""
         base = self._read_player_data_base()
         if base is None:
@@ -497,7 +491,7 @@ class NightreignMemoryReader:
         return self._safe_read_uint(base + offset)
 
     def read_player_data_ubyte(self, offset: int) -> Optional[int]:
-        """A uint8 at PlayerGameData+offset (e.g. game_data.MAX_FLASK_OFFSET), or None if
+        """A uint8 at PlayerGameData+offset (e.g. memory_offsets.MAX_FLASK_OFFSET), or None if
         unreadable."""
         base = self._read_player_data_base()
         if base is None:
@@ -505,7 +499,7 @@ class NightreignMemoryReader:
         return self._safe_read_ubyte(base + offset)
 
     def resolve_set_level_target(self) -> int:
-        """Address of the game's set-level function (see game_data.SET_LEVEL_AOB), for
+        """Address of the game's set-level function (see memory_offsets.SET_LEVEL_AOB), for
         memory_writer.py's NightreignLevelWriter. Same call-only-when-wanted convention as
         resolve_currency_target()."""
         if not self.connected:
@@ -514,7 +508,7 @@ class NightreignMemoryReader:
 
     def resolve_current_animation_target(self) -> int:
         """Resolves the WorldChrMan pointer slot for read_current_animation() - see
-        game_data.py's WORLDCHRMAN_AOB comment. Same call-only-when-wanted convention as
+        memory_offsets.WORLDCHRMAN_AOB comment. Same call-only-when-wanted convention as
         resolve_event_flag_targets()/resolve_item_drop_targets(): never called from connect(), so
         a patch breaking only this AOB can't take down the read-only tracker for players who never
         opt into randomize_weapons/randomize_talismans."""
@@ -523,7 +517,7 @@ class NightreignMemoryReader:
         return self._resolve_pointer_slot(self.pm, WORLDCHRMAN_AOB)
 
     def resolve_speffect_target(self) -> int:
-        """Address of the game's apply-SpEffect function (see game_data.SPEFFECT_CALL_AOB), for
+        """Address of the game's apply-SpEffect function (see memory_offsets.SPEFFECT_CALL_AOB), for
         memory_writer.py's NightreignSpEffectWriter. Same call-only-when-wanted convention as
         resolve_current_animation_target() - only resolved for slots with traps on."""
         if not self.connected:
@@ -542,7 +536,7 @@ class NightreignMemoryReader:
             return None
 
     def read_current_animation(self, worldchrman_slot: int) -> Optional[int]:
-        """Local player's live "Current Animation" int (see game_data.py's WORLDCHRMAN_AOB
+        """Local player's live "Current Animation" int (see memory_offsets.WORLDCHRMAN_AOB
         comment for the live-tested value bands). Re-walks the whole pointer chain fresh on every
         call rather than caching any intermediate pointer - WorldChrMan's own live object address
         was confirmed to change across hub<->Expedition scene transitions, unlike GameMan/
@@ -563,7 +557,7 @@ class NightreignMemoryReader:
             return None
 
     def player_hp_address(self, worldchrman_slot: int) -> Optional[int]:
-        """Address of the local player's live HP int (see game_data.PLAYER_HP_OFFSETS), or None
+        """Address of the local player's live HP int (see memory_offsets.PLAYER_HP_OFFSETS), or None
         if unreadable. Re-walked on every call, same reasoning as read_current_animation() -
         WorldChrMan's objects move across scene transitions, and a transient null mid-chain isn't
         the process dying."""

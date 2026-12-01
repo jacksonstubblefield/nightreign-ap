@@ -1,7 +1,7 @@
 """External always-on-top overlay windows for Elden Ring Nightreign.
 
 The locked boss/character list that used to live here moved into the client's own "Unlocks" tab
-(see client.py's run_gui) - it's only consulted in the hub, so it doesn't need to float over the
+(see client_gui.py) - it's only consulted in the hub, so it doesn't need to float over the
 game. What's left are two small panels that do:
 
 A debug window at the bottom-right corner showing the raw win-detection reads (boss_id, the boss
@@ -101,7 +101,7 @@ class OverlayState:
 
     pid is included here (not just set once at construction) because the game process can restart
     mid-session - the reader reconnects to a new pid, but client.py never tears down/rebuilds an
-    already-running overlay (see the `self.overlay is None` guard in poll_loop). Refreshing pid on
+    already-running overlay (see the `self.overlay is None` guard in _ensure_overlay_ready). Refreshing pid on
     every tick means the overlay keeps following whatever process is actually live instead of
     silently hunting for a dead one forever.
 
@@ -109,7 +109,7 @@ class OverlayState:
     debug panel - shown in both the hub and an Expedition, see the module docstring - and
     toast_text for the independent item-drop toast (None when there's nothing to show; client.py
     owns the ~3 second timing and just stops passing text once it's expired, see
-    poll_loop/_show_toast)."""
+    _tick_overlay/_show_toast)."""
 
     def __init__(self, pid: int):
         self._lock = threading.Lock()
